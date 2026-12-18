@@ -1,12 +1,20 @@
-# Marketplace listing for Remote ID spoof replay. The action itself lives in https://github.com/Mattbusel/remoteid (v0.3.2);
-# this file forwards every input and output to it unchanged.
 name: Remote ID spoof replay
-description: "Replay Remote ID spoofer and real captures through your receiver; fail when it shows a spoofed drone as real."
+description: 'Test a receiver with the bundled spoof replay or compare two labeled PCAPs using the built-in detector.'
 author: Tensorust
 branding:
   icon: shield
   color: red
 inputs:
+  mode:
+    description: 'Choose default for the original check or captures for Remote ID receiver QA'
+    required: false
+    default: 'default'
+  flagged:
+    description: 'PCAP in which every track should trigger an alert'
+    required: false
+  clear:
+    description: 'Control PCAP with no expected alerts'
+    required: false
   receiver:
     description: 'Command that reads one capture ({capture} is replaced by its path) and prints one JSON object per transmitter
       it shows, for example {"mac": "...", "uas_id": "...", "verdict": "spoofed"}. A line with no verdict counts as accepted.
@@ -29,13 +37,32 @@ outputs:
   result:
     description: The replay result as JSON.
     value: ${{ steps.run.outputs.result }}
+  report:
+    description: 'Local JSONL path from captures mode'
+    value: ${{ steps.extra.outputs.report }}
 runs:
   using: composite
   steps:
+  - name: Validate mode
+    shell: bash
+    env:
+      MODE: ${{ inputs.mode }}
+    run: |
+      if [[ "$MODE" != default && "$MODE" != captures ]]; then
+        echo 'Choose default or captures'
+        exit 2
+      fi
   - id: run
-    uses: Mattbusel/remoteid@v0.3.2
+    if: inputs.mode == 'default'
+    uses: Mattbusel/remoteid@9d69ab40984b6839e2de7db9a35c258dc3287dfd
     with:
       receiver: ${{ inputs.receiver }}
       link: ${{ inputs.link }}
       args: ${{ inputs.args }}
       version: ${{ inputs.version }}
+  - id: extra
+    if: inputs.mode == 'captures'
+    uses: Mattbusel/remoteid/actions/receiver-qa@53ab7f3f070f2c6efc57548188143d045c236133
+    with:
+      flagged: ${{ inputs.flagged }}
+      clear: ${{ inputs.clear }}
