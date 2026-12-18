@@ -1,0 +1,47 @@
+name: Test captures mode
+on:
+  push:
+    paths:
+      - 'action.yml'
+      - '.github/workflows/verify-action.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          repository: Mattbusel/remoteid
+          ref: 53ab7f3f070f2c6efc57548188143d045c236133
+          path: fixtures
+          sparse-checkout: tests/data
+      - uses: ./
+        id: good
+        with:
+          mode: captures
+          flagged: 'fixtures/tests/data/spoof/cdc_wifi_random3.pcap'
+          clear: 'fixtures/tests/data/odid_wifi_sample.pcap'
+      - name: Verify output
+        env:
+          REPORT: ${{ steps.good.outputs.report }}
+        run: |
+          set -euo pipefail
+          test -s "$REPORT"
+          jq -se 'length==2 and all(.pass)' "$REPORT"
+      - uses: ./
+        id: bad
+        continue-on-error: true
+        with:
+          mode: captures
+          flagged: 'fixtures/tests/data/spoof/cdc_wifi_random3.pcap'
+          clear: 'fixtures/tests/data/spoof/cdc_wifi_random3.pcap'
+      - name: Reject a false pass
+        if: steps.bad.outcome != 'failure'
+        run: exit 1
